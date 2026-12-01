@@ -1,0 +1,719 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isPrimaryReception() {
+      return isVerifiedUser() && request.auth.token.email == 'adithyateegala07@gmail.com';
+    }
+
+    function isManagementMember() {
+      return isPrimaryReception() || (
+        isSignedIn() &&
+        request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/managementMembers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/managementMembers/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/managementMembers/$(request.auth.uid)).data.uid == request.auth.uid &&
+        get(/databases/$(database)/documents/managementMembers/$(request.auth.uid)).data.email == request.auth.token.email
+      );
+    }
+
+    function isReception() {
+      return isManagementMember() || (
+        isSignedIn() &&
+        request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/allottedReceptions/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/allottedReceptions/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/allottedReceptions/$(request.auth.uid)).data.uid == request.auth.uid &&
+        get(/databases/$(database)/documents/allottedReceptions/$(request.auth.uid)).data.email == request.auth.token.email
+      );
+    }
+
+    function isValidReceptionRequest(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'note', 'status', 'reviewedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'requestedDesk', 'note', 'status', 'reviewedBy', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('requestedDesk' in data) || (data.requestedDesk is string && data.requestedDesk.size() >= 1 && data.requestedDesk.size() <= 20 && data.requestedDesk.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        data.note is string && data.note.size() <= 200 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.reviewedBy is string && data.reviewedBy.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAllottedReception(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'active', 'allottedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'deskNumber', 'active', 'allottedBy', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('deskNumber' in data) || (data.deskNumber is string && data.deskNumber.size() >= 1 && data.deskNumber.size() <= 20 && data.deskNumber.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        data.active is bool &&
+        data.allottedBy is string && data.allottedBy.size() >= 3 && data.allottedBy.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidManagementMember(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'active', 'addedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'active', 'addedBy', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.active is bool &&
+        data.addedBy == 'adithyateegala07@gmail.com' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReceptionDesk(data, deskNumber) {
+      return data.keys().hasAll(['deskNumber', 'passwordHash', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['deskNumber', 'passwordHash', 'updatedBy', 'updatedAt']) &&
+        data.deskNumber == deskNumber &&
+        isValidId(data.deskNumber) &&
+        data.deskNumber.size() <= 20 &&
+        data.passwordHash is string &&
+        data.passwordHash.size() == 64 &&
+        data.passwordHash.matches('^[a-f0-9]{64}$') &&
+        data.updatedBy is string &&
+        data.updatedBy.size() >= 3 &&
+        data.updatedBy.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReceptionDeskSecret(data, deskNumber) {
+      return data.keys().hasAll(['deskNumber', 'password', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['deskNumber', 'password', 'updatedBy', 'updatedAt']) &&
+        data.deskNumber == deskNumber &&
+        isValidId(data.deskNumber) &&
+        data.deskNumber.size() <= 20 &&
+        data.password is string &&
+        data.password.size() >= 3 &&
+        data.password.size() <= 64 &&
+        data.updatedBy is string &&
+        data.updatedBy.size() >= 3 &&
+        data.updatedBy.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.role == 'patient' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDoctor(data, doctorId) {
+      return data.keys().hasAll([
+          'id', 'name', 'specialization', 'roomNumber', 'isAvailable', 'bookingOpen',
+          'estimatedWaitMins', 'expectedArrivalTime', 'totalRegularSlots',
+          'emergencySlotsCount', 'emergencyHoldMinutes', 'statusMessage', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'specialization', 'roomNumber', 'isAvailable', 'bookingOpen',
+          'tomorrowBookingOpen', 'unavailableDate',
+          'estimatedWaitMins', 'expectedArrivalTime', 'totalRegularSlots',
+          'emergencySlotsCount', 'emergencyHoldMinutes', 'statusMessage',
+          'attendanceStatus', 'openingHoursLabel', 'outStatement', 'outTimeLabel',
+          'updatedAt'
+        ]) &&
+        data.id == doctorId &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.specialization is string && data.specialization.size() >= 2 && data.specialization.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 30 &&
+        data.isAvailable is bool &&
+        data.bookingOpen is bool &&
+        (!('tomorrowBookingOpen' in data) || data.tomorrowBookingOpen is bool) &&
+        (!('unavailableDate' in data) || (data.unavailableDate is string && data.unavailableDate.size() <= 20)) &&
+        data.estimatedWaitMins is number && data.estimatedWaitMins >= 0 && data.estimatedWaitMins <= 360 &&
+        data.expectedArrivalTime is string && data.expectedArrivalTime.size() <= 40 &&
+        data.totalRegularSlots is number && (data.totalRegularSlots == 12 || data.totalRegularSlots == 13) &&
+        data.emergencySlotsCount is number && data.emergencySlotsCount == 2 &&
+        data.emergencyHoldMinutes is number && (data.emergencyHoldMinutes == 0 || (data.emergencyHoldMinutes >= 60 && data.emergencyHoldMinutes <= 240)) &&
+        data.statusMessage is string && data.statusMessage.size() <= 200 &&
+        (!('attendanceStatus' in data) || data.attendanceStatus in ['present', 'absent', 'mid_shift_exit']) &&
+        (!('openingHoursLabel' in data) || (data.openingHoursLabel is string && data.openingHoursLabel.size() <= 60)) &&
+        (!('outStatement' in data) || (data.outStatement is string && data.outStatement.size() <= 240)) &&
+        (!('outTimeLabel' in data) || (data.outTimeLabel is string && data.outTimeLabel.size() <= 40)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isFutureDateBookable(doctorData, appointmentDate) {
+      return (!('tomorrowBookingOpen' in doctorData) || doctorData.tomorrowBookingOpen == true) &&
+        (
+          !('unavailableDate' in doctorData) ||
+          doctorData.unavailableDate == '' ||
+          appointmentDate > doctorData.unavailableDate
+        );
+    }
+
+    function isValidDoctorDateSlot(data, doctorId, dateSlotId) {
+      return data.keys().hasAll([
+          'dateSlotId', 'doctorId', 'appointmentDate', 'slotId',
+          'slotNumber', 'status', 'activeBookingId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dateSlotId', 'doctorId', 'appointmentDate', 'slotId',
+          'slotNumber', 'status', 'activeBookingId', 'updatedAt'
+        ]) &&
+        data.dateSlotId == dateSlotId &&
+        isValidId(data.dateSlotId) &&
+        data.doctorId == doctorId &&
+        isValidId(data.doctorId) &&
+        data.appointmentDate is string &&
+        data.appointmentDate.size() >= 8 &&
+        data.appointmentDate.size() <= 20 &&
+        data.appointmentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidId(data.slotId) &&
+        data.slotId.matches('^slot_([1-9]|1[0-3])$') &&
+        data.slotNumber is number && data.slotNumber >= 1 && data.slotNumber <= 13 &&
+        data.dateSlotId == (data.appointmentDate + '_' + data.slotId) &&
+        data.status in ['open', 'booked'] &&
+        data.activeBookingId is string && data.activeBookingId.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDoctorSlot(data, doctorId) {
+      return data.keys().hasAll([
+          'slotNumber', 'doctorId', 'timeLabel', 'checkinDeadlineLabel',
+          'isEmergency', 'status', 'emergencyDurationMins', 'emergencyNote',
+          'activeBookingId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slotNumber', 'doctorId', 'timeLabel', 'checkinDeadlineLabel',
+          'isEmergency', 'status', 'emergencyDurationMins', 'emergencyNote',
+          'activeBookingId', 'updatedAt'
+        ]) &&
+        data.doctorId == doctorId &&
+        isValidId(data.doctorId) &&
+        data.slotNumber is number && data.slotNumber >= 1 && data.slotNumber <= 15 &&
+        data.timeLabel is string && data.timeLabel.size() >= 2 && data.timeLabel.size() <= 30 &&
+        data.checkinDeadlineLabel is string && data.checkinDeadlineLabel.size() >= 2 && data.checkinDeadlineLabel.size() <= 30 &&
+        data.isEmergency is bool &&
+        data.isEmergency == (data.slotNumber >= 14) &&
+        data.status in ['open', 'booked', 'closed', 'emergency_reserved', 'emergency_active'] &&
+        data.emergencyDurationMins is number && (data.emergencyDurationMins == 0 || (data.emergencyDurationMins >= 60 && data.emergencyDurationMins <= 240)) &&
+        data.emergencyNote is string && data.emergencyNote.size() <= 120 &&
+        data.activeBookingId is string && data.activeBookingId.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, bookingId) {
+      return data.keys().hasAll([
+          'id', 'patientUid', 'patientName', 'patientPhone', 'doctorId', 'doctorName',
+          'doctorSpecialization', 'slotId', 'slotNumber', 'slotTimeLabel',
+          'checkinDeadlineLabel', 'tokenNumber', 'status', 'presenceUpdated',
+          'presenceNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'patientUid', 'patientName', 'patientPhone', 'doctorId', 'doctorName',
+          'doctorSpecialization', 'slotId', 'slotNumber', 'slotTimeLabel',
+          'appointmentDate', 'appointmentDateDisplay',
+          'checkinDeadlineLabel', 'tokenNumber', 'status', 'presenceUpdated',
+          'presenceNote', 'offerStatus', 'offeredSlotId', 'offeredSlotNumber',
+          'offeredSlotTimeLabel', 'offeredCheckinDeadlineLabel', 'checkinTimerEndsAtMs',
+          'opFeePaid', 'opFeeAmount', 'opFeeNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == bookingId &&
+        isValidId(data.id) &&
+        isValidId(data.patientUid) &&
+        data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 80 &&
+        data.patientPhone is string && data.patientPhone.size() >= 7 && data.patientPhone.size() <= 20 &&
+        isValidId(data.doctorId) &&
+        data.doctorName is string && data.doctorName.size() >= 2 && data.doctorName.size() <= 100 &&
+        data.doctorSpecialization is string && data.doctorSpecialization.size() >= 2 && data.doctorSpecialization.size() <= 100 &&
+        isValidId(data.slotId) &&
+        data.slotNumber is number && data.slotNumber >= 1 && data.slotNumber <= 13 &&
+        data.slotTimeLabel is string && data.slotTimeLabel.size() >= 2 && data.slotTimeLabel.size() <= 30 &&
+        (!('appointmentDate' in data) || (data.appointmentDate is string && data.appointmentDate.size() >= 8 && data.appointmentDate.size() <= 20)) &&
+        (!('appointmentDateDisplay' in data) || (data.appointmentDateDisplay is string && data.appointmentDateDisplay.size() >= 6 && data.appointmentDateDisplay.size() <= 60)) &&
+        data.checkinDeadlineLabel is string && data.checkinDeadlineLabel.size() >= 2 && data.checkinDeadlineLabel.size() <= 30 &&
+        data.tokenNumber is string && data.tokenNumber.size() >= 2 && data.tokenNumber.size() <= 20 &&
+        data.status in ['booked', 'arrived', 'in_consultation', 'completed', 'cancelled'] &&
+        data.presenceUpdated is bool &&
+        data.presenceNote is string && data.presenceNote.size() <= 120 &&
+        (!('offerStatus' in data) || data.offerStatus in ['none', 'pending', 'accepted', 'declined']) &&
+        (!('offeredSlotId' in data) || (data.offeredSlotId is string && data.offeredSlotId.size() <= 32)) &&
+        (!('offeredSlotNumber' in data) || (data.offeredSlotNumber is number && data.offeredSlotNumber >= 0 && data.offeredSlotNumber <= 13)) &&
+        (!('offeredSlotTimeLabel' in data) || (data.offeredSlotTimeLabel is string && data.offeredSlotTimeLabel.size() <= 30)) &&
+        (!('offeredCheckinDeadlineLabel' in data) || (data.offeredCheckinDeadlineLabel is string && data.offeredCheckinDeadlineLabel.size() <= 30)) &&
+        (!('checkinTimerEndsAtMs' in data) || (data.checkinTimerEndsAtMs is number && data.checkinTimerEndsAtMs >= 0)) &&
+        (!('opFeePaid' in data) || data.opFeePaid is bool) &&
+        (!('opFeeAmount' in data) || (data.opFeeAmount is number && data.opFeeAmount >= 0 && data.opFeeAmount <= 50000)) &&
+        (!('opFeeNote' in data) || (data.opFeeNote is string && data.opFeeNote.size() <= 80)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Connection validation probe (non-PII health check)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Patient profiles: strict PII isolation, role locked to 'patient'
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isReception());
+      allow list: if isReception();
+      allow create: if isValidId(userId) &&
+        isSignedIn() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isSignedIn() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Staff role delegation disabled
+    match /staffRoles/{userId} {
+      allow read, write: if false;
+    }
+
+    // Reception waiting list requests: any signed-in mail ID can enter waiting list after verifying desk password; Management Desk members review & approve
+    match /receptionRequests/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isManagementMember());
+      allow list: if isManagementMember();
+      allow create: if isValidId(userId) &&
+        isSignedIn() &&
+        request.auth.token.email != null &&
+        isOwner(userId) &&
+        isValidReceptionRequest(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().status == 'pending' &&
+        incoming().reviewedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isSignedIn() &&
+        request.auth.token.email != null &&
+        isValidReceptionRequest(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isManagementMember() &&
+            incoming().reviewedBy == request.auth.token.email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            existing().status in ['rejected', 'pending', 'approved'] &&
+            incoming().status == 'pending' &&
+            incoming().reviewedBy == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['requestedDesk', 'note', 'status', 'reviewedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isManagementMember() || isOwner(userId));
+    }
+
+    // Allotted reception mail IDs: created/updated/revoked by Management Desk members (adithyateegala07@gmail.com or added management members)
+    match /allottedReceptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isManagementMember());
+      allow list: if isManagementMember();
+      allow create: if isValidId(userId) &&
+        isManagementMember() &&
+        isValidAllottedReception(incoming(), userId) &&
+        incoming().allottedBy == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isManagementMember() &&
+        isValidAllottedReception(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().allottedBy == request.auth.token.email &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'deskNumber', 'active', 'allottedBy', 'updatedAt']);
+      allow delete: if isValidId(userId) && isManagementMember();
+    }
+
+    // Hospital Management Desk members: strictly added/removed ONLY by primary holder adithyateegala07@gmail.com
+    match /managementMembers/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isManagementMember());
+      allow list: if isManagementMember();
+      allow create: if isValidId(userId) &&
+        isPrimaryReception() &&
+        isValidManagementMember(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isPrimaryReception() &&
+        isValidManagementMember(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'active', 'addedBy', 'updatedAt']);
+      allow delete: if isValidId(userId) && isPrimaryReception();
+    }
+
+    // Reception desk salted SHA-256 verification hashes: readable by signed-in users for desk password checks, writable strictly by Management Desk
+    match /receptionDesks/{deskNumber} {
+      allow get: if isValidId(deskNumber) && isSignedIn();
+      allow list: if isManagementMember();
+      allow create: if isValidId(deskNumber) &&
+        isManagementMember() &&
+        isValidReceptionDesk(incoming(), deskNumber) &&
+        incoming().updatedBy == request.auth.token.email &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(deskNumber) &&
+        isManagementMember() &&
+        isValidReceptionDesk(incoming(), deskNumber) &&
+        incoming().deskNumber == existing().deskNumber &&
+        incoming().updatedBy == request.auth.token.email &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(deskNumber) && isManagementMember();
+    }
+
+    // Reception desk plaintext passwords: strictly readable and writable ONLY by Hospital Management Desk members
+    match /receptionDeskSecrets/{deskNumber} {
+      allow get: if isValidId(deskNumber) && isManagementMember();
+      allow list: if isManagementMember();
+      allow create: if isValidId(deskNumber) &&
+        isManagementMember() &&
+        isValidReceptionDeskSecret(incoming(), deskNumber) &&
+        incoming().updatedBy == request.auth.token.email &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(deskNumber) &&
+        isManagementMember() &&
+        isValidReceptionDeskSecret(incoming(), deskNumber) &&
+        incoming().deskNumber == existing().deskNumber &&
+        incoming().updatedBy == request.auth.token.email &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['password', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(deskNumber) && isManagementMember();
+    }
+
+    // Doctors & non-PII schedule/slots (public non-PII read so Doctor View works without sign-in; writes strictly Reception)
+    match /doctors/{doctorId} {
+      allow get: if isValidId(doctorId);
+      allow list: if true;
+      allow create: if isValidId(doctorId) &&
+        isReception() &&
+        isValidDoctor(incoming(), doctorId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(doctorId) &&
+        isReception() &&
+        isValidDoctor(incoming(), doctorId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      // Slots subcollection (12-13 regular + 2 emergency slots; zero PII; writable strictly by Reception/Patient booking atomics)
+      match /slots/{slotId} {
+        allow get: if isValidId(doctorId) && isValidId(slotId);
+        allow list: if isValidId(doctorId);
+        allow create: if isValidId(doctorId) && isValidId(slotId) &&
+          isReception() &&
+          isValidDoctorSlot(incoming(), doctorId) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(doctorId) && isValidId(slotId) && isReception();
+        allow update: if isValidId(doctorId) && isValidId(slotId) &&
+          isSignedIn() &&
+          isValidDoctorSlot(incoming(), doctorId) &&
+          incoming().slotNumber == existing().slotNumber &&
+          incoming().doctorId == existing().doctorId &&
+          incoming().isEmergency == existing().isEmergency &&
+          incoming().updatedAt == request.time && (
+            isReception() ||
+            (
+              // Patient atomic slot booking
+              !existing().isEmergency &&
+              existing().status == 'open' &&
+              incoming().status == 'booked' &&
+              isValidId(incoming().activeBookingId) &&
+              get(/databases/$(database)/documents/doctors/$(doctorId)).data.isAvailable == true &&
+              get(/databases/$(database)/documents/doctors/$(doctorId)).data.bookingOpen == true &&
+              existsAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)) &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.patientUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.slotId == slotId &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBookingId', 'updatedAt'])
+            ) ||
+            (
+              // Patient claims offered earlier slot atomically
+              !existing().isEmergency &&
+              existing().status == 'open' &&
+              incoming().status == 'booked' &&
+              isValidId(incoming().activeBookingId) &&
+              get(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.patientUid == request.auth.uid &&
+              get(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.offerStatus == 'pending' &&
+              get(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.offeredSlotId == slotId &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.slotId == slotId &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.offerStatus == 'accepted' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBookingId', 'updatedAt'])
+            ) ||
+            (
+              // Patient releases old slot when accepting offered earlier slot
+              !existing().isEmergency &&
+              existing().status == 'booked' &&
+              incoming().status == 'open' &&
+              incoming().activeBookingId == '' &&
+              isValidId(existing().activeBookingId) &&
+              get(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.patientUid == request.auth.uid &&
+              get(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.offerStatus == 'pending' &&
+              getAfter(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.offerStatus == 'accepted' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBookingId', 'updatedAt'])
+            ) ||
+            (
+              // Patient atomic slot cancellation (only when doctor is available)
+              !existing().isEmergency &&
+              existing().status == 'booked' &&
+              incoming().status == 'open' &&
+              incoming().activeBookingId == '' &&
+              isValidId(existing().activeBookingId) &&
+              get(/databases/$(database)/documents/doctors/$(doctorId)).data.isAvailable == true &&
+              get(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.patientUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.status == 'cancelled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBookingId', 'updatedAt'])
+            )
+          );
+      }
+
+      // Tomorrow & future-date slots subcollection (zero PII; allows Tomorrow slots open even when Today is unavailable)
+      match /dateSlots/{dateSlotId} {
+        allow get: if isValidId(doctorId) && isValidId(dateSlotId);
+        allow list: if isValidId(doctorId);
+        allow create: if isValidId(doctorId) && isValidId(dateSlotId) &&
+          isSignedIn() &&
+          isValidDoctorDateSlot(incoming(), doctorId, dateSlotId) &&
+          incoming().updatedAt == request.time && (
+            isReception() ||
+            (
+              incoming().status == 'booked' &&
+              isValidId(incoming().activeBookingId) &&
+              exists(/databases/$(database)/documents/doctors/$(doctorId)) &&
+              isFutureDateBookable(
+                get(/databases/$(database)/documents/doctors/$(doctorId)).data,
+                incoming().appointmentDate
+              ) &&
+              existsAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)) &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.patientUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.doctorId == doctorId &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.appointmentDate == incoming().appointmentDate &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.slotId == incoming().slotId
+            )
+          );
+        allow update: if isValidId(doctorId) && isValidId(dateSlotId) &&
+          isSignedIn() &&
+          isValidDoctorDateSlot(incoming(), doctorId, dateSlotId) &&
+          incoming().dateSlotId == existing().dateSlotId &&
+          incoming().doctorId == existing().doctorId &&
+          incoming().appointmentDate == existing().appointmentDate &&
+          incoming().slotId == existing().slotId &&
+          incoming().slotNumber == existing().slotNumber &&
+          incoming().updatedAt == request.time && (
+            isReception() ||
+            (
+              existing().status == 'open' &&
+              incoming().status == 'booked' &&
+              isValidId(incoming().activeBookingId) &&
+              exists(/databases/$(database)/documents/doctors/$(doctorId)) &&
+              isFutureDateBookable(
+                get(/databases/$(database)/documents/doctors/$(doctorId)).data,
+                incoming().appointmentDate
+              ) &&
+              existsAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)) &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.patientUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.doctorId == doctorId &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.appointmentDate == incoming().appointmentDate &&
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().activeBookingId)).data.slotId == incoming().slotId &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBookingId', 'updatedAt'])
+            ) ||
+            (
+              existing().status == 'booked' &&
+              incoming().status == 'open' &&
+              incoming().activeBookingId == '' &&
+              isValidId(existing().activeBookingId) &&
+              get(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.patientUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/bookings/$(existing().activeBookingId)).data.status == 'cancelled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBookingId', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(doctorId) && isValidId(dateSlotId) && isReception();
+      }
+    }
+
+    // Bookings: strict PII isolation — Patients see ONLY their own; Reception sees all
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        existing().patientUid == request.auth.uid || isReception()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.patientUid == request.auth.uid || isReception()
+      );
+      allow create: if isValidId(bookingId) &&
+        isSignedIn() &&
+        isValidBooking(incoming(), bookingId) &&
+        incoming().keys().hasAll(['appointmentDate', 'appointmentDateDisplay']) &&
+        incoming().patientUid == request.auth.uid &&
+        incoming().status == 'booked' &&
+        incoming().presenceUpdated == false &&
+        (!('opFeePaid' in incoming()) || incoming().opFeePaid == false) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/doctors/$(incoming().doctorId)) && (
+          (
+            get(/databases/$(database)/documents/doctors/$(incoming().doctorId)).data.isAvailable == true &&
+            get(/databases/$(database)/documents/doctors/$(incoming().doctorId)).data.bookingOpen == true &&
+            getAfter(/databases/$(database)/documents/doctors/$(incoming().doctorId)/slots/$(incoming().slotId)).data.status == 'booked' &&
+            getAfter(/databases/$(database)/documents/doctors/$(incoming().doctorId)/slots/$(incoming().slotId)).data.activeBookingId == bookingId
+          ) ||
+          (
+            isFutureDateBookable(
+              get(/databases/$(database)/documents/doctors/$(incoming().doctorId)).data,
+              incoming().appointmentDate
+            ) &&
+            getAfter(/databases/$(database)/documents/doctors/$(incoming().doctorId)/dateSlots/$(incoming().appointmentDate + '_' + incoming().slotId)).data.status == 'booked' &&
+            getAfter(/databases/$(database)/documents/doctors/$(incoming().doctorId)/dateSlots/$(incoming().appointmentDate + '_' + incoming().slotId)).data.activeBookingId == bookingId &&
+            getAfter(/databases/$(database)/documents/doctors/$(incoming().doctorId)/dateSlots/$(incoming().appointmentDate + '_' + incoming().slotId)).data.appointmentDate == incoming().appointmentDate &&
+            getAfter(/databases/$(database)/documents/doctors/$(incoming().doctorId)/dateSlots/$(incoming().appointmentDate + '_' + incoming().slotId)).data.slotId == incoming().slotId
+          )
+        );
+
+      allow update: if isValidId(bookingId) &&
+        isSignedIn() &&
+        isValidBooking(incoming(), bookingId) &&
+        incoming().id == existing().id &&
+        incoming().patientUid == existing().patientUid &&
+        incoming().doctorId == existing().doctorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isReception() && (
+              (
+                (!('appointmentDate' in existing()) || incoming().appointmentDate == existing().appointmentDate) &&
+                incoming().slotId == existing().slotId &&
+                incoming().slotNumber == existing().slotNumber &&
+                incoming().tokenNumber == existing().tokenNumber
+              ) ||
+              (
+                incoming().appointmentDate is string &&
+                incoming().appointmentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                incoming().slotId.matches('^slot_([1-9]|1[0-3])$') &&
+                incoming().slotNumber >= 1 && incoming().slotNumber <= 13 &&
+                incoming().tokenNumber.matches('^TOT-[0-9]{2}$') &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'appointmentDate', 'appointmentDateDisplay',
+                  'slotId', 'slotNumber', 'slotTimeLabel', 'checkinDeadlineLabel',
+                  'tokenNumber', 'offerStatus', 'offeredSlotId', 'offeredSlotNumber',
+                  'offeredSlotTimeLabel', 'offeredCheckinDeadlineLabel',
+                  'presenceNote', 'status', 'updatedAt'
+                ])
+              )
+            )
+          ) ||
+          (
+            // Patient declines earlier-slot offer (keeps current slot; freed slot stays open)
+            existing().patientUid == request.auth.uid &&
+            (!('appointmentDate' in existing()) || incoming().appointmentDate == existing().appointmentDate) &&
+            existing().status in ['booked', 'arrived'] &&
+            existing().offerStatus == 'pending' &&
+            incoming().offerStatus == 'declined' &&
+            incoming().slotId == existing().slotId &&
+            incoming().slotNumber == existing().slotNumber &&
+            incoming().tokenNumber == existing().tokenNumber &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['offerStatus', 'presenceNote', 'updatedAt'])
+          ) ||
+          (
+            // Patient accepts earlier-slot offer atomically (moves to offered open slot & frees old slot)
+            existing().patientUid == request.auth.uid &&
+            (!('appointmentDate' in existing()) || incoming().appointmentDate == existing().appointmentDate) &&
+            existing().status in ['booked', 'arrived'] &&
+            existing().offerStatus == 'pending' &&
+            isValidId(existing().offeredSlotId) &&
+            existing().offeredSlotNumber >= 1 &&
+            existing().offeredSlotNumber <= 13 &&
+            incoming().offerStatus == 'accepted' &&
+            incoming().slotId == existing().offeredSlotId &&
+            incoming().slotNumber == existing().offeredSlotNumber &&
+            incoming().slotTimeLabel == existing().offeredSlotTimeLabel &&
+            incoming().checkinDeadlineLabel == existing().offeredCheckinDeadlineLabel &&
+            incoming().tokenNumber.matches('^TOT-[0-9]{2}$') &&
+            get(/databases/$(database)/documents/doctors/$(existing().doctorId)/slots/$(existing().offeredSlotId)).data.status == 'open' &&
+            getAfter(/databases/$(database)/documents/doctors/$(existing().doctorId)/slots/$(existing().offeredSlotId)).data.status == 'booked' &&
+            getAfter(/databases/$(database)/documents/doctors/$(existing().doctorId)/slots/$(existing().offeredSlotId)).data.activeBookingId == bookingId &&
+            getAfter(/databases/$(database)/documents/doctors/$(existing().doctorId)/slots/$(existing().slotId)).data.status == 'open' &&
+            getAfter(/databases/$(database)/documents/doctors/$(existing().doctorId)/slots/$(existing().slotId)).data.activeBookingId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'slotId', 'slotNumber', 'slotTimeLabel', 'checkinDeadlineLabel',
+              'tokenNumber', 'offerStatus', 'presenceNote', 'updatedAt'
+            ])
+          ) ||
+          (
+            // Patient cancels own booking (Today requires doctor.isAvailable == true; future dateSlots may be cancelled anytime)
+            existing().patientUid == request.auth.uid &&
+            (!('appointmentDate' in existing()) || incoming().appointmentDate == existing().appointmentDate) &&
+            existing().status in ['booked', 'arrived'] &&
+            incoming().status == 'cancelled' &&
+            incoming().slotId == existing().slotId &&
+            incoming().slotNumber == existing().slotNumber &&
+            incoming().tokenNumber == existing().tokenNumber &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && (
+              (
+                get(/databases/$(database)/documents/doctors/$(existing().doctorId)).data.isAvailable == true &&
+                getAfter(/databases/$(database)/documents/doctors/$(existing().doctorId)/slots/$(existing().slotId)).data.status == 'open'
+              ) ||
+              (
+                'appointmentDate' in existing() &&
+                exists(/databases/$(database)/documents/doctors/$(existing().doctorId)/dateSlots/$(existing().appointmentDate + '_' + existing().slotId)) &&
+                getAfter(/databases/$(database)/documents/doctors/$(existing().doctorId)/dateSlots/$(existing().appointmentDate + '_' + existing().slotId)).data.status == 'open'
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(bookingId) && isReception();
+    }
+  }
+}

@@ -1,0 +1,296 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with locked patient default role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "role": { "type": "string", "enum": ["patient"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "role", "createdAt", "updatedAt"]
+    },
+    "ReceptionRequest": {
+      "title": "ReceptionRequest",
+      "description": "Signed-in user request for Reception Desk access awaiting primary mail holder approval.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "requestedDesk": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "note": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "note", "status", "reviewedBy", "createdAt", "updatedAt"]
+    },
+    "AllottedReception": {
+      "title": "AllottedReception",
+      "description": "Reception Desk email and assigned desk number allotted by Hospital Management Desk.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "deskNumber": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "allottedBy": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "active", "allottedBy", "createdAt", "updatedAt"]
+    },
+    "ManagementMember": {
+      "title": "ManagementMember",
+      "description": "Hospital Management Desk member added by primary admin adithyateegala07@gmail.com to allot and approve waiting-list Reception staff.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "addedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "active", "addedBy", "createdAt", "updatedAt"]
+    },
+    "ReceptionDesk": {
+      "title": "ReceptionDesk",
+      "description": "Reception desk password verification hash (non-plaintext) managed by Hospital Management Desk.",
+      "type": "object",
+      "properties": {
+        "deskNumber": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passwordHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "updatedBy": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deskNumber", "passwordHash", "updatedBy", "updatedAt"]
+    },
+    "ReceptionDeskSecret": {
+      "title": "ReceptionDeskSecret",
+      "description": "Reception desk active password readable strictly by Hospital Management Desk members.",
+      "type": "object",
+      "properties": {
+        "deskNumber": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "password": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "updatedBy": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deskNumber", "password", "updatedBy", "updatedAt"]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Hospital doctor schedule, availability, wait time, and slot configuration (non-PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "specialization": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "isAvailable": { "type": "boolean" },
+        "bookingOpen": { "type": "boolean" },
+        "tomorrowBookingOpen": { "type": "boolean" },
+        "unavailableDate": { "type": "string", "maxLength": 20 },
+        "estimatedWaitMins": { "type": "number" },
+        "expectedArrivalTime": { "type": "string", "maxLength": 40 },
+        "totalRegularSlots": { "type": "number" },
+        "emergencySlotsCount": { "type": "number" },
+        "emergencyHoldMinutes": { "type": "number" },
+        "statusMessage": { "type": "string", "maxLength": 200 },
+        "attendanceStatus": {
+          "type": "string",
+          "enum": ["present", "absent", "mid_shift_exit"]
+        },
+        "openingHoursLabel": { "type": "string", "maxLength": 60 },
+        "outStatement": { "type": "string", "maxLength": 240 },
+        "outTimeLabel": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "specialization",
+        "roomNumber",
+        "isAvailable",
+        "bookingOpen",
+        "estimatedWaitMins",
+        "expectedArrivalTime",
+        "totalRegularSlots",
+        "emergencySlotsCount",
+        "emergencyHoldMinutes",
+        "statusMessage",
+        "updatedAt"
+      ]
+    },
+    "DoctorSlot": {
+      "title": "DoctorSlot",
+      "description": "Individual appointment slot or emergency hold slot for a doctor (non-PII).",
+      "type": "object",
+      "properties": {
+        "slotNumber": { "type": "number" },
+        "doctorId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timeLabel": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "checkinDeadlineLabel": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "isEmergency": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["open", "booked", "closed", "emergency_reserved", "emergency_active"]
+        },
+        "emergencyDurationMins": { "type": "number" },
+        "emergencyNote": { "type": "string", "maxLength": 120 },
+        "activeBookingId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slotNumber",
+        "doctorId",
+        "timeLabel",
+        "checkinDeadlineLabel",
+        "isEmergency",
+        "status",
+        "emergencyDurationMins",
+        "emergencyNote",
+        "activeBookingId",
+        "updatedAt"
+      ]
+    },
+    "DoctorDateSlot": {
+      "title": "DoctorDateSlot",
+      "description": "Date-specific booking lock for tomorrow and upcoming appointment dates (zero PII).",
+      "type": "object",
+      "properties": {
+        "dateSlotId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appointmentDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "slotId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slotNumber": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "booked"] },
+        "activeBookingId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dateSlotId",
+        "doctorId",
+        "appointmentDate",
+        "slotId",
+        "slotNumber",
+        "status",
+        "activeBookingId",
+        "updatedAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Private patient appointment booking with token number and reception check-in status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "patientPhone": { "type": "string", "minLength": 7, "maxLength": 20 },
+        "doctorId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "doctorSpecialization": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "slotId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slotNumber": { "type": "number" },
+        "slotTimeLabel": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "appointmentDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "appointmentDateDisplay": { "type": "string", "minLength": 6, "maxLength": 60 },
+        "checkinDeadlineLabel": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "tokenNumber": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "status": {
+          "type": "string",
+          "enum": ["booked", "arrived", "in_consultation", "completed", "cancelled"]
+        },
+        "presenceUpdated": { "type": "boolean" },
+        "presenceNote": { "type": "string", "maxLength": 120 },
+        "offerStatus": {
+          "type": "string",
+          "enum": ["none", "pending", "accepted", "declined"]
+        },
+        "offeredSlotId": { "type": "string", "maxLength": 32 },
+        "offeredSlotNumber": { "type": "number" },
+        "offeredSlotTimeLabel": { "type": "string", "maxLength": 30 },
+        "offeredCheckinDeadlineLabel": { "type": "string", "maxLength": 30 },
+        "checkinTimerEndsAtMs": { "type": "number" },
+        "opFeePaid": { "type": "boolean" },
+        "opFeeAmount": { "type": "number" },
+        "opFeeNote": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "patientUid",
+        "patientName",
+        "patientPhone",
+        "doctorId",
+        "doctorName",
+        "doctorSpecialization",
+        "slotId",
+        "slotNumber",
+        "slotTimeLabel",
+        "appointmentDate",
+        "appointmentDateDisplay",
+        "checkinDeadlineLabel",
+        "tokenNumber",
+        "status",
+        "presenceUpdated",
+        "presenceNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Patient user profiles isolated per owner and reception desk."
+    },
+    "/receptionRequests/{userId}": {
+      "schema": { "$ref": "#/entities/ReceptionRequest" },
+      "description": "Reception access requests submitted by users and reviewed solely by adithyateegala07@gmail.com."
+    },
+    "/allottedReceptions/{userId}": {
+      "schema": { "$ref": "#/entities/AllottedReception" },
+      "description": "Reception email IDs allotted and approved by Hospital Management Desk."
+    },
+    "/managementMembers/{userId}": {
+      "schema": { "$ref": "#/entities/ManagementMember" },
+      "description": "Hospital Management Desk members added solely by adithyateegala07@gmail.com."
+    },
+    "/receptionDesks/{deskNumber}": {
+      "schema": { "$ref": "#/entities/ReceptionDesk" },
+      "description": "Reception desk salted SHA-256 password verification hashes managed by Hospital Management Desk."
+    },
+    "/receptionDeskSecrets/{deskNumber}": {
+      "schema": { "$ref": "#/entities/ReceptionDeskSecret" },
+      "description": "Reception desk passwords visible and editable strictly by Hospital Management Desk members."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/Doctor" },
+      "description": "Doctor profiles, availability, wait times, and slot configuration."
+    },
+    "/doctors/{doctorId}/slots/{slotId}": {
+      "schema": { "$ref": "#/entities/DoctorSlot" },
+      "description": "Regular (12-13) and emergency (2) slots for today per doctor with zero PII."
+    },
+    "/doctors/{doctorId}/dateSlots/{dateSlotId}": {
+      "schema": { "$ref": "#/entities/DoctorDateSlot" },
+      "description": "Date-keyed slots for tomorrow and upcoming days per doctor with zero PII."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Patient bookings visible strictly to the owning patient and Reception Desk."
+    }
+  }
+}

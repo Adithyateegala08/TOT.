@@ -1,0 +1,8 @@
+{
+  "name": "TOT — Treatment On Time",
+  "description": "TOT — Saraina Samayamlo Saraina Vaidyam. Real-time hospital queue management with doctor schedules and attendance managed by Reception, patient appointment date selection, 12-13 patient slots, and 2 emergency buffer slots.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
